@@ -1,0 +1,496 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalInt(data, key) {
+      return !(key in data) || data[key] is int;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isValidPriority(val) {
+      return val in ['HIGH', 'MEDIUM', 'LOW'];
+    }
+
+    function isValidTaskType(val) {
+      return val in ['TASK', 'DEADLINE', 'EXAM'];
+    }
+
+    function isValidThemeMode(val) {
+      return val in ['MIDNIGHT', 'DEEP_SPACE', 'OLED_BLUE'];
+    }
+
+    function immutableOwnerAndCreated(userId) {
+      return incoming().userId == userId &&
+             incoming().userId == existing().userId &&
+             incoming().createdAt == existing().createdAt &&
+             isValidTimestamp(incoming().updatedAt);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+             isValidStr(data.displayName, 1, 100) &&
+             isOptionalStr(data, 'email', 254) &&
+             isOptionalStr(data, 'photoUrl', 1000) &&
+             data.dailyLectureTarget is int && data.dailyLectureTarget >= 1 && data.dailyLectureTarget <= 50 &&
+             data.studyDaysMask is int && data.studyDaysMask >= 1 && data.studyDaysMask <= 127 &&
+             isValidThemeMode(data.themeMode) &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+             isOptionalStr(data, 'lastStudyDate', 20) &&
+             isOptionalStr(data, 'examDate', 20) &&
+             isOptionalStr(data, 'examTitle', 120) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSemester(data, userId) {
+      return data.userId == userId &&
+             isValidStr(data.name, 1, 120) &&
+             isValidStr(data.startDate, 8, 20) &&
+             isValidStr(data.targetEndDate, 8, 20) &&
+             isOptionalStr(data, 'examDate', 20) &&
+             data.archived is bool &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSubject(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isValidStr(data.name, 1, 120) &&
+             isOptionalStr(data, 'code', 40) &&
+             isValidPriority(data.priority) &&
+             isValidStr(data.colorHex, 4, 16) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             isOptionalStr(data, 'examDate', 20) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUnit(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isValidId(data.subjectId) &&
+             isValidStr(data.title, 1, 160) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChapter(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isValidId(data.subjectId) &&
+             isValidId(data.unitId) &&
+             isValidStr(data.title, 1, 180) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLecture(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isValidId(data.subjectId) &&
+             isValidId(data.unitId) &&
+             isValidId(data.chapterId) &&
+             isValidStr(data.title, 1, 200) &&
+             isOptionalStr(data, 'description', 1000) &&
+             isOptionalStr(data, 'durationLabel', 40) &&
+             data.completed is bool &&
+             isOptionalInt(data, 'completedAt') &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDailyPlan(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isValidStr(data.planDate, 8, 20) &&
+             data.targetCount is int && data.targetCount >= 0 && data.targetCount <= 100 &&
+             data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 100 &&
+             data.recalculated is bool &&
+             isValidStr(data.timezoneId, 1, 80) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlannedLecture(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.dailyPlanId) &&
+             isValidId(data.lectureId) &&
+             isValidId(data.subjectId) &&
+             isValidStr(data.planDate, 8, 20) &&
+             data.completed is bool &&
+             data.carriedOver is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTask(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isOptionalStr(data, 'subjectId', 128) &&
+             isValidStr(data.title, 1, 200) &&
+             isOptionalStr(data, 'details', 1000) &&
+             isValidStr(data.dueDate, 8, 20) &&
+             isValidTaskType(data.taskType) &&
+             isValidPriority(data.priority) &&
+             data.completed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRevision(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isValidId(data.subjectId) &&
+             isValidId(data.lectureId) &&
+             isValidStr(data.lectureTitle, 1, 200) &&
+             isValidStr(data.scheduledDate, 8, 20) &&
+             isOptionalStr(data, 'notes', 1000) &&
+             data.completed is bool &&
+             isOptionalInt(data, 'completedAt') &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNote(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isOptionalStr(data, 'subjectId', 128) &&
+             isOptionalStr(data, 'chapterId', 128) &&
+             isOptionalStr(data, 'lectureId', 128) &&
+             isValidStr(data.title, 1, 200) &&
+             isValidStr(data.content, 0, 10000) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBookmark(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isValidId(data.subjectId) &&
+             isValidId(data.lectureId) &&
+             isValidStr(data.lectureTitle, 1, 200) &&
+             isOptionalStr(data, 'label', 120) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotificationPreference(data, userId) {
+      return data.userId == userId &&
+             data.dailyPlanEnabled is bool &&
+             data.pendingLectureEnabled is bool &&
+             data.pendingLectureHour is int && data.pendingLectureHour >= 0 && data.pendingLectureHour <= 23 &&
+             data.pendingLectureMinute is int && data.pendingLectureMinute >= 0 && data.pendingLectureMinute <= 59 &&
+             data.revisionDueEnabled is bool &&
+             data.revisionDueHour is int && data.revisionDueHour >= 0 && data.revisionDueHour <= 23 &&
+             data.deadlineEnabled is bool &&
+             data.dailySummaryEnabled is bool &&
+             data.dailySummaryHour is int && data.dailySummaryHour >= 0 && data.dailySummaryHour <= 23 &&
+             data.missedTargetEnabled is bool &&
+             data.missedTargetFirstHour is int && data.missedTargetFirstHour >= 0 && data.missedTargetFirstHour <= 23 &&
+             data.missedTargetSecondHour is int && data.missedTargetSecondHour >= 0 && data.missedTargetSecondHour <= 23 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnalyticsSnapshot(data, userId) {
+      return data.userId == userId &&
+             isValidId(data.semesterId) &&
+             isValidStr(data.snapshotDate, 8, 20) &&
+             data.completedLectures is int && data.completedLectures >= 0 && data.completedLectures <= 100000 &&
+             data.totalLectures is int && data.totalLectures >= 0 && data.totalLectures <= 100000 &&
+             data.completedRevisions is int && data.completedRevisions >= 0 && data.completedRevisions <= 100000 &&
+             data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBackupMetadata(data, userId) {
+      return data.userId == userId &&
+             isValidStr(data.label, 1, 160) &&
+             data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 500000 &&
+             isValidStr(data.deviceName, 1, 120) &&
+             data.backupAt is int && data.backupAt >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER ROOT & SUBCOLLECTIONS ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'dailyLectureTarget', 'studyDaysMask', 'themeMode', 'streakDays', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'dailyLectureTarget', 'studyDaysMask', 'themeMode', 'streakDays', 'lastStudyDate', 'examDate', 'examTitle', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       immutableOwnerAndCreated(userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'dailyLectureTarget', 'studyDaysMask', 'themeMode', 'streakDays', 'lastStudyDate', 'examDate', 'examTitle', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /semesters/{semesterId} {
+        allow get: if isOwner(userId) && isValidId(semesterId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(semesterId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'startDate', 'targetEndDate', 'archived', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'startDate', 'targetEndDate', 'examDate', 'archived', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidSemester(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(semesterId) &&
+                         isValidSemester(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'startDate', 'targetEndDate', 'examDate', 'archived', 'active', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(semesterId);
+      }
+
+      match /subjects/{subjectId} {
+        allow get: if isOwner(userId) && isValidId(subjectId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(subjectId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'name', 'priority', 'colorHex', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'name', 'code', 'priority', 'colorHex', 'sortOrder', 'examDate', 'createdAt', 'updatedAt']) &&
+                         isValidSubject(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(subjectId) &&
+                         isValidSubject(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'priority', 'colorHex', 'sortOrder', 'examDate', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(subjectId);
+      }
+
+      match /units/{unitId} {
+        allow get: if isOwner(userId) && isValidId(unitId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(unitId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'subjectId', 'title', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'subjectId', 'title', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         isValidUnit(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(unitId) &&
+                         isValidUnit(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().subjectId == existing().subjectId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'sortOrder', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(unitId);
+      }
+
+      match /chapters/{chapterId} {
+        allow get: if isOwner(userId) && isValidId(chapterId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(chapterId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'subjectId', 'unitId', 'title', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'subjectId', 'unitId', 'title', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         isValidChapter(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(chapterId) &&
+                         isValidChapter(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().subjectId == existing().subjectId &&
+                         incoming().unitId == existing().unitId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'sortOrder', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(chapterId);
+      }
+
+      match /lectures/{lectureId} {
+        allow get: if isOwner(userId) && isValidId(lectureId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(lectureId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'subjectId', 'unitId', 'chapterId', 'title', 'completed', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'subjectId', 'unitId', 'chapterId', 'title', 'description', 'durationLabel', 'completed', 'completedAt', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         isValidLecture(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(lectureId) &&
+                         isValidLecture(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().subjectId == existing().subjectId &&
+                         incoming().unitId == existing().unitId &&
+                         incoming().chapterId == existing().chapterId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'durationLabel', 'completed', 'completedAt', 'sortOrder', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(lectureId);
+      }
+
+      match /daily_plans/{planId} {
+        allow get: if isOwner(userId) && isValidId(planId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(planId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'planDate', 'targetCount', 'completedCount', 'recalculated', 'timezoneId', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'planDate', 'targetCount', 'completedCount', 'recalculated', 'timezoneId', 'createdAt', 'updatedAt']) &&
+                         isValidDailyPlan(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(planId) &&
+                         isValidDailyPlan(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().planDate == existing().planDate &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['targetCount', 'completedCount', 'recalculated', 'timezoneId', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(planId);
+      }
+
+      match /planned_lectures/{plannedLectureId} {
+        allow get: if isOwner(userId) && isValidId(plannedLectureId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(plannedLectureId) &&
+                         incoming().keys().hasAll(['userId', 'dailyPlanId', 'lectureId', 'subjectId', 'planDate', 'completed', 'carriedOver', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'dailyPlanId', 'lectureId', 'subjectId', 'planDate', 'completed', 'carriedOver', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         isValidPlannedLecture(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(plannedLectureId) &&
+                         isValidPlannedLecture(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().dailyPlanId == existing().dailyPlanId &&
+                         incoming().lectureId == existing().lectureId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['planDate', 'completed', 'carriedOver', 'sortOrder', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(plannedLectureId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(taskId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'title', 'dueDate', 'taskType', 'priority', 'completed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'subjectId', 'title', 'details', 'dueDate', 'taskType', 'priority', 'completed', 'createdAt', 'updatedAt']) &&
+                         isValidTask(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(taskId) &&
+                         isValidTask(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'title', 'details', 'dueDate', 'taskType', 'priority', 'completed', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      match /revisions/{revisionId} {
+        allow get: if isOwner(userId) && isValidId(revisionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(revisionId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'subjectId', 'lectureId', 'lectureTitle', 'scheduledDate', 'completed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'subjectId', 'lectureId', 'lectureTitle', 'scheduledDate', 'notes', 'completed', 'completedAt', 'createdAt', 'updatedAt']) &&
+                         isValidRevision(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(revisionId) &&
+                         isValidRevision(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().lectureId == existing().lectureId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['lectureTitle', 'scheduledDate', 'notes', 'completed', 'completedAt', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(revisionId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(noteId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'title', 'content', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'subjectId', 'chapterId', 'lectureId', 'title', 'content', 'createdAt', 'updatedAt']) &&
+                         isValidNote(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(noteId) &&
+                         isValidNote(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'chapterId', 'lectureId', 'title', 'content', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isOwner(userId) && isValidId(bookmarkId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(bookmarkId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'subjectId', 'lectureId', 'lectureTitle', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'subjectId', 'lectureId', 'lectureTitle', 'label', 'createdAt', 'updatedAt']) &&
+                         isValidBookmark(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(bookmarkId) &&
+                         isValidBookmark(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().lectureId == existing().lectureId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['lectureTitle', 'label', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(bookmarkId);
+      }
+
+      match /notification_preferences/{prefId} {
+        allow get: if isOwner(userId) && isValidId(prefId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(prefId) &&
+                         incoming().keys().hasAll(['userId', 'dailyPlanEnabled', 'pendingLectureEnabled', 'pendingLectureHour', 'pendingLectureMinute', 'revisionDueEnabled', 'revisionDueHour', 'deadlineEnabled', 'dailySummaryEnabled', 'dailySummaryHour', 'missedTargetEnabled', 'missedTargetFirstHour', 'missedTargetSecondHour', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'dailyPlanEnabled', 'pendingLectureEnabled', 'pendingLectureHour', 'pendingLectureMinute', 'revisionDueEnabled', 'revisionDueHour', 'deadlineEnabled', 'dailySummaryEnabled', 'dailySummaryHour', 'missedTargetEnabled', 'missedTargetFirstHour', 'missedTargetSecondHour', 'createdAt', 'updatedAt']) &&
+                         isValidNotificationPreference(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(prefId) &&
+                         isValidNotificationPreference(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['dailyPlanEnabled', 'pendingLectureEnabled', 'pendingLectureHour', 'pendingLectureMinute', 'revisionDueEnabled', 'revisionDueHour', 'deadlineEnabled', 'dailySummaryEnabled', 'dailySummaryHour', 'missedTargetEnabled', 'missedTargetFirstHour', 'missedTargetSecondHour', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(prefId);
+      }
+
+      match /analytics_snapshots/{snapshotId} {
+        allow get: if isOwner(userId) && isValidId(snapshotId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(snapshotId) &&
+                         incoming().keys().hasAll(['userId', 'semesterId', 'snapshotDate', 'completedLectures', 'totalLectures', 'completedRevisions', 'progressPercent', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'semesterId', 'snapshotDate', 'completedLectures', 'totalLectures', 'completedRevisions', 'progressPercent', 'createdAt', 'updatedAt']) &&
+                         isValidAnalyticsSnapshot(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(snapshotId) &&
+                         isValidAnalyticsSnapshot(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().semesterId == existing().semesterId &&
+                         incoming().snapshotDate == existing().snapshotDate &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['completedLectures', 'totalLectures', 'completedRevisions', 'progressPercent', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(snapshotId);
+      }
+
+      match /backup_metadata/{backupId} {
+        allow get: if isOwner(userId) && isValidId(backupId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(backupId) &&
+                         incoming().keys().hasAll(['userId', 'label', 'recordCount', 'deviceName', 'backupAt', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'label', 'recordCount', 'deviceName', 'backupAt', 'createdAt', 'updatedAt']) &&
+                         isValidBackupMetadata(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(backupId) &&
+                         isValidBackupMetadata(incoming(), userId) &&
+                         immutableOwnerAndCreated(userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['label', 'recordCount', 'deviceName', 'backupAt', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(backupId);
+      }
+    }
+  }
+}

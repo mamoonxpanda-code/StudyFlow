@@ -1,0 +1,6 @@
+{
+  "name": "StudyFlow",
+  "description": "Plan Smart. Study Better. Complete offline-first study management app with syllabus hierarchy, smart lecture planning, revisions, analytics, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

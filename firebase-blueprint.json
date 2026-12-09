@@ -1,0 +1,335 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, study settings, and streak metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email address (PII, owner-only)." },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL." },
+        "dailyLectureTarget": { "type": "integer", "description": "Target lectures per study day." },
+        "studyDaysMask": { "type": "integer", "description": "Bitmask of selected weekly study days (Mon=1..Sun=64)." },
+        "themeMode": { "type": "string", "enum": ["MIDNIGHT", "DEEP_SPACE", "OLED_BLUE"], "description": "Selected visual accent variant." },
+        "streakDays": { "type": "integer", "description": "Current consecutive study days streak." },
+        "lastStudyDate": { "type": "string", "description": "ISO date YYYY-MM-DD of last completed lecture." },
+        "examDate": { "type": "string", "description": "Optional ISO date YYYY-MM-DD for exam countdown." },
+        "examTitle": { "type": "string", "description": "Optional label for upcoming exam." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "dailyLectureTarget", "studyDaysMask", "themeMode", "streakDays", "createdAt", "updatedAt"]
+    },
+    "Semester": {
+      "title": "Semester",
+      "description": "Academic semester or course container supporting archiving.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "startDate": { "type": "string" },
+        "targetEndDate": { "type": "string" },
+        "examDate": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "startDate", "targetEndDate", "archived", "active", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Course subject belonging to a semester.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "priority": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+        "colorHex": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "examDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "name", "priority", "colorHex", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Unit": {
+      "title": "Unit",
+      "description": "Syllabus unit belonging to a subject.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "title": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "subjectId", "title", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Chapter": {
+      "title": "Chapter",
+      "description": "Syllabus chapter belonging to a unit.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "unitId": { "type": "string" },
+        "title": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "subjectId", "unitId", "title", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Lecture": {
+      "title": "Lecture",
+      "description": "Individual syllabus lecture with optional reference duration and completion status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "unitId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "durationLabel": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "completedAt": { "type": "integer" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "subjectId", "unitId", "chapterId", "title", "completed", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "DailyPlan": {
+      "title": "DailyPlan",
+      "description": "Generated daily lecture plan keyed by date and semester.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "planDate": { "type": "string" },
+        "targetCount": { "type": "integer" },
+        "completedCount": { "type": "integer" },
+        "recalculated": { "type": "boolean" },
+        "timezoneId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "planDate", "targetCount", "completedCount", "recalculated", "timezoneId", "createdAt", "updatedAt"]
+    },
+    "PlannedLecture": {
+      "title": "PlannedLecture",
+      "description": "Lecture assigned to a specific daily plan.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dailyPlanId": { "type": "string" },
+        "lectureId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "planDate": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "carriedOver": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dailyPlanId", "lectureId", "subjectId", "planDate", "completed", "carriedOver", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Custom study task or deadline with rollover support.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "title": { "type": "string" },
+        "details": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "taskType": { "type": "string", "enum": ["TASK", "DEADLINE", "EXAM"] },
+        "priority": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "title", "dueDate", "taskType", "priority", "completed", "createdAt", "updatedAt"]
+    },
+    "Revision": {
+      "title": "Revision",
+      "description": "Manually scheduled lecture revision entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "lectureId": { "type": "string" },
+        "lectureTitle": { "type": "string" },
+        "scheduledDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "completedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "subjectId", "lectureId", "lectureTitle", "scheduledDate", "completed", "createdAt", "updatedAt"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "User study note optionally linked to a subject, chapter, or lecture.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "lectureId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "title", "content", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Bookmarked lecture reference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "lectureId": { "type": "string" },
+        "lectureTitle": { "type": "string" },
+        "label": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "subjectId", "lectureId", "lectureTitle", "createdAt", "updatedAt"]
+    },
+    "NotificationPreference": {
+      "title": "NotificationPreference",
+      "description": "User notification toggles and customized reminder times.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dailyPlanEnabled": { "type": "boolean" },
+        "pendingLectureEnabled": { "type": "boolean" },
+        "pendingLectureHour": { "type": "integer" },
+        "pendingLectureMinute": { "type": "integer" },
+        "revisionDueEnabled": { "type": "boolean" },
+        "revisionDueHour": { "type": "integer" },
+        "deadlineEnabled": { "type": "boolean" },
+        "dailySummaryEnabled": { "type": "boolean" },
+        "dailySummaryHour": { "type": "integer" },
+        "missedTargetEnabled": { "type": "boolean" },
+        "missedTargetFirstHour": { "type": "integer" },
+        "missedTargetSecondHour": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dailyPlanEnabled", "pendingLectureEnabled", "pendingLectureHour", "pendingLectureMinute", "revisionDueEnabled", "revisionDueHour", "deadlineEnabled", "dailySummaryEnabled", "dailySummaryHour", "missedTargetEnabled", "missedTargetFirstHour", "missedTargetSecondHour", "createdAt", "updatedAt"]
+    },
+    "AnalyticsSnapshot": {
+      "title": "AnalyticsSnapshot",
+      "description": "Daily lecture completion snapshot for weekly and monthly trends.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "semesterId": { "type": "string" },
+        "snapshotDate": { "type": "string" },
+        "completedLectures": { "type": "integer" },
+        "totalLectures": { "type": "integer" },
+        "completedRevisions": { "type": "integer" },
+        "progressPercent": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "semesterId", "snapshotDate", "completedLectures", "totalLectures", "completedRevisions", "progressPercent", "createdAt", "updatedAt"]
+    },
+    "BackupMetadata": {
+      "title": "BackupMetadata",
+      "description": "Metadata for manual cloud backups and restore history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "label": { "type": "string" },
+        "recordCount": { "type": "integer" },
+        "deviceName": { "type": "string" },
+        "backupAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "label", "recordCount", "deviceName", "backupAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and global study preferences."
+    },
+    "/users/{userId}/semesters/{semesterId}": {
+      "schema": { "$ref": "#/entities/Semester" },
+      "description": "User's active and archived semesters."
+    },
+    "/users/{userId}/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "User's subjects across semesters."
+    },
+    "/users/{userId}/units/{unitId}": {
+      "schema": { "$ref": "#/entities/Unit" },
+      "description": "User's syllabus units."
+    },
+    "/users/{userId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/Chapter" },
+      "description": "User's syllabus chapters."
+    },
+    "/users/{userId}/lectures/{lectureId}": {
+      "schema": { "$ref": "#/entities/Lecture" },
+      "description": "User's lectures with completion status."
+    },
+    "/users/{userId}/daily_plans/{planId}": {
+      "schema": { "$ref": "#/entities/DailyPlan" },
+      "description": "User's generated daily study plans."
+    },
+    "/users/{userId}/planned_lectures/{plannedLectureId}": {
+      "schema": { "$ref": "#/entities/PlannedLecture" },
+      "description": "Lectures assigned to daily plans."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "User's custom tasks, deadlines, and exams."
+    },
+    "/users/{userId}/revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/Revision" },
+      "description": "User's manually scheduled lecture revisions."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/Note" },
+      "description": "User's study notes."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User's bookmarked lectures."
+    },
+    "/users/{userId}/notification_preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/NotificationPreference" },
+      "description": "User's notification schedule settings."
+    },
+    "/users/{userId}/analytics_snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/AnalyticsSnapshot" },
+      "description": "Daily analytics snapshots for progress charts."
+    },
+    "/users/{userId}/backup_metadata/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupMetadata" },
+      "description": "Cloud backup history entries."
+    }
+  }
+}
